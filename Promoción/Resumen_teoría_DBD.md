@@ -234,7 +234,7 @@ deseables. Estas propiedades consisten en evitar:
 
 # Consultas (TO-DO)
 
-# Transacciones
+# Transacciones monousuario
 
 ## Definición
 
@@ -253,9 +253,9 @@ deseables. Estas propiedades consisten en evitar:
 ### *Isolation* (aislamiento)
 
 * Cada transacción actúa como única en el sistema. Esto significa que la ejecución de una transacción, T1, no debe afectar la ejecución simultánea de otra transacción, T2.
-    * *Nota:* esta propiedad no tiene mucho sentido en entornos monousuario, ya que no se ejecutan transacciones concurrentemente.
+    * *Nota:* esta propiedad se obtiene automáticamente en entornos monousuario, ya que no se ejecutan transacciones concurrentemente.
 
-## Durabilidad
+### Durabilidad
  
 * Una vez finalizada una transacción, los efectos producidos en la BD son permanentes.
 
@@ -307,5 +307,148 @@ deseables. Estas propiedades consisten en evitar:
 
 ### Bitácora con modificación diferida
 
-* 
+* No hace falta guardar el valor viejo del dato. Se guarda directamente `<T0, dato1, valor nuevo>`
+* No usa UNDO.
+* Aplaza todas las escrituras en disco al final de la transacción.
+* Una transacción podría verse así:
+```
+<Ti comienza>
+<Ti, cuentacliente, 4350>
+<Ti, cuentaprestatario, 1234650>
+<Ti finaliza>
+** Escritura en disco de cuentacliente **
+** Escritura en disco de cuentaprestario **
+```
+* Si se produce un fallo antes de que se ejecute `<Ti finaliza>`, nunca se modificó la BD, así que queda consistente. Se puede ignorar la transacción.
+* Si se produce un fallo luego de la finalización, la BD podría quedar inconsistente (ya que se pueden haber bajado a disco algunos datos, y otros no). La solución es que, al recuperarse del fallo, aplica REDO a la transacción. Esto es posible de detectar porque la bitácora tiene tanto un comienza como un finaliza. El algoritmo detecta que se ejecutó la transacción, y la vuelve a realizar en caso de que haya quedado en estado inconsistente.
 
+### Bitácora con modificación inmediata
+
+* Usa UNDO y REDO
+* Permite escribir en disco antes del *commit*.
+* Una transacción podría verse así:
+```
+<Ti comienza>
+<Ti, cuentacliente, 4500, 4350>
+<Ti, cuentaprestatario, 1234500, 1234650>
+<Ti finaliza>
+```
+* Si se detecta que la transacción no hizo el *commit* (no finalizó), se deben deshacer todos los cambios registrados en la bitácora, volviendo al valor viejo guardado. Luego se aborta la transacción.
+* Si ocurre un fallo luego del commit, no es posible saber si se bajaron a disco las modificaciones necesarias. Por las dudas se hace un REDO.
+
+### Checkpoints
+
+* ¿Luego de recuperarse de un fallo, hasta qué punto rehago las transacciones finalizadas?
+* En la bitácora se registran checkpoints, que indican que, desde ese punto para atrás, todas las transacciones finalizaron correctamente, dejando la base de datos consistente.
+* **Frecuencia de checkpoints:** colocarlos “muy cerca” significa tener que rehacer poco trabajo en el caso de producirse un fallo, pero agrega una sobrecarga a la escritura de la bitácora de la BD. Por el contrario, puntos de verificación “lejanos” entre sí significan menos sobrecarga de escrituras en bitácora, pero generan la necesidad de rehacer mayor cantidad de trabajo ante un fallo.
+
+## Doble paginación
+
+* Es una alternativa a la bitácora.
+* Se divide la BD en páginas que contienen los datos de la misma.
+* Existen 2 tablas con puntero a las páginas de la BD.
+* Tabla actual de páginas: cada entrada tiene un puntero a una página de la BD
+* Tabla sombra de páginas: inicialmente es una copia exacta de la otra tabla.
+
+### Comportamiento
+
+* Imaginemos que se quiere escribir en la BD.
+* Primero se obtiene la página de la BD que debería modificarse.
+    * Se modifica en RAM, y se vuelcan en el disco pero en una nueva página. La página con los datos viejos queda intacta. Se actualiza también la tabla actual de páginas, para que ahora apunte a la nueva página. La tabla sombra queda apuntando a la página vieja.
+* Si todo salió correctamente, se modifica el puntero de la tabla sombra para que apunte al nuevo nodo.
+* Se libera el nodo viejo.
+
+### Ante un fallo
+
+* Si ocurrió un fallo luego de obtener la página que se quiere modificar, se deshecha la página nueva, y se toma como válida a la página sombra.
+* La tabla sombra siempre tiene información consistente.
+
+### Ventajas
+
+* No requiere mantener un archivo adicional (*log*).
+* Recuperación más rápida ante un fallo, ya que la tabla sombra ya es consistente sin necesidad de UNDO o REDO.
+
+### Desventajas
+
+* Requiere dividir la BD en páginas, aumentando la complejidad.
+* Genera sobrecarga en entornos concurrentes.
+* Puede generar nodos ocupados no referenciados, requiriendo de un *garbage collector* que los libere.
+
+# Transacciones concurrentes
+
+## Entornos concurrentes
+
+* Son entornos que  permiten que varios usuarios ejecuten simultáneamente consultas, inserciones, bajas o modificaciones sobre la BD.
+* Requiere asegurarse de que se cumpla la propiedad ACID de *Isolation*, que en entorno monousuario se obtiene automáticamente.
+* **Recordatorio:** la propiedad de *Isolation* asegura que cada transacción "actúa como" si fuese la única en el sistema. La ejecución de otra transacción no debe afectarla.
+
+## Planificación en serie
+
+* Una planificación en serie de 2 transacciones t1 y t2, sería ejecutarlas una después de la otra. Es decir, primero se hace t1, y luego se hace t2.
+
+## Planificación concurrente
+
+* Una planificación concurrente consiste en hacer, por ejemplo:
+```
+Parte1 t1
+Parte1 t2
+Parte2 t1
+Parte2 t2
+```
+* Instrucciones conflictivas: son aquellas instrucciones en las que alguna de las 2 instrucciones escribe un registro, y la otra lee o escribe el mismo registro.
+* Para que una planificación concurrente sea correcta, se debe poder llegar a una planificación equivalente a la planificación en serie intercambiando instrucciones no conflictivas de lugar. Se dice que la planificación es, entonces, **serializable**.
+
+## Control de bloqueo
+
+* Para que el DBMS se pueda dar cuenta qué planificación es serializable, se necesita alguna implementación más allá de la definición dada. Estos métodos son los siguientes:
+
+### Protocolo de bloqueo
+
+* El método de bloqueo se basa en que una transacción debe solicitar el registro con el cual desea operar, y tenerlo en su poder hasta que no lo necesite más.
+* **Bloqueo exclusivo:** quiero escribir al registro, así que nadie puede leerlo ni escribirlo.
+* **Bloqueo compartido:** quiero leer al registro, nadie puede escribirlo, pero todos pueden leerlo.
+* Cuando una transacción pide un bloqueo y no se lo conceden se puede:
+    * Esperar hasta que se libere el registro
+    * Abortar la transacción y empezar otra
+* Como lo que se bloquea/desbloquea son registros, se dice que la granularidad es de 1 registro. Podría aplicarse una granularidad de 1 tabla, o incluso de toda la BD
+* Nota: todos los bloqueos se hacen al principio y todas las liberaciones se realizan al final. Esto se llama protocolo de 2 fases. No se puede hacer en una transacción:
+```
+bloqueo(x)
+libero(x)
+bloqueo(y)
+libero(y)
+```
+* Se tendrían que hacer todos los bloqueos al principio y luego todas las liberaciones.
+
+#### Deadlock
+
+* Puede suceder que dos transacciones estén usando 2 registros distintos, y ambas soliciten bloqueo del registro que está usando la otra. Como ninguna de las 2 puede continuar su ejecución, se produce un **deadlock**.
+* La solución es que una de las transacciones aborte y se reemplace por una nueva transacción.
+
+### Protocolo basado en hora de entrada
+
+* Cada registro sabe la última transacción `T-r` que lo leyó, y la última transacción `T-w` que lo escribió.
+* Las transacciones están numeradas según se generaron: t1, t2, t3, etc. El número sería la "hora de entrada"
+* Una transacción no puede leer un registro que fue modificado por otra transacción posterior a ella.
+    * **Ejemplo:** t9 intenta leer un registro que fue modificado por última vez por T10. Como 10>9, se niega el acceso, y se ejecuta una transacción idéntica a t9, pero con una nueva hora de entrada posterior.
+* Una transacción no puede escribir un registro que fue leído por otra transacción posterior a ella.
+    * **Ejemplo:** t4 intenta escribir un registro que fue leído por última vez por t5. Como 5>4, se niega el acceso, y se ejecuta una transacción idéntica a t4, pero con una nueva hora de entrada posterior.
+* Este protocolo no produce *deadlock*
+
+## Otras operaciones concurrentes
+
+* Operaciones de SQL como delete e insert también requieren controles concurrentes (ya sean bloqueos u hora de entrada).
+
+## Bitácora en entornos concurrentes
+
+* Funciona de manera similar a entornos monousuario.
+
+### Checkpoints
+
+* En entornos concurrentes, es difícil encontrar un punto en el que no haya ninguna transacción en curso, por lo que se dificulta la decisión de donde poner un checkpoint.
+* La solución es que el checkpoint incluye una lista de las transacciones que aún no terminaron su ejecución (no hicieron commit). Por ejemplo, si se guarda `<checkpoint, t1>`, indica que todas las transacciones anteriores al checkpoint se ejecutaron correctamente sin inconsistencias, excepto t1, que aún no terminó.
+
+### Retroceso en cascada
+
+* Si se están ejecutando las transacciones t1, t2 y t3 concurrentemente, y estas son conflictivas, esto hace que cambie la manera de recuperarse ante un fallo.
+* Si falla una transacción, por ejemplo t1, se deben deshacer todos los cambios a la BD que hayan llegado a hacer t1, t2 y t3. Todas las transacciones fallan y se tendrían que volver a ejecutar.
