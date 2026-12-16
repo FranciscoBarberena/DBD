@@ -23,10 +23,10 @@ y no puede expresarse mediante otros conceptos.
     * Si vemos que las entidades hijas son entidades colgada (sin atributos y sin relaciones), podemos inferir que no se debería haber usado una jerarquía.
 * Respecto a los atributos compuestos, se deberían utilizar y luego, cuando se evolucione en el modelo lógico o físico, decidir cómo actuar.
 * Se revisan las características del modelo conceptual: minimalidad, expresividad, autoexplicación, extensibilidad, legibilidad.
-* Se revisa completitud (se cubren todos los requerimientos) y corrección
+* Se revisa completitud (se cubren todos los requerimientos) y corrección.
 * Se buscan errores
-    * Sintácticos: conceptos E-R se usan correctamente
-    * Semánticos: conceptos se usan según su definición
+    * Sintácticos: conceptos E-R se usan correctamente.
+    * Semánticos: conceptos se usan según su definición.
 
 ### Transformaciones para la minimalidad
 
@@ -69,7 +69,7 @@ y no puede expresarse mediante otros conceptos.
 ## Atributos compuestos
 
 * Al pasar al modelo lógico, se deben quitar los atributos compuestos.
-* Las soluciones son las vistas en la práctica (dejarlo como un atributo simple string, y dejar todos los subatributos en la entidad directamente),
+* Las soluciones son las vistas en la práctica (dejarlo como un atributo simple string, o dejar todos los subatributos en la entidad directamente),
 * También se agrega la posible solución de crear una entidad con el atributo. Por ejemplo, si dirección es un atributo compuesto, podría crearse una entidad `Dirección`, relacionada con `Persona`.
 
 ## Jerarquías
@@ -94,7 +94,7 @@ y no puede expresarse mediante otros conceptos.
     * Entre un identificador simple y uno compuesto, debería tomarse el simple, dado que así es más fácil de tratar y/o usar.
     * Entre dos identificadores simples, se debe optar por aquel de menor tamaño físico.
     * Entre dos identificadores compuestos, se debería optar por aquel que tenga menor tamaño en bytes. De ese modo, al construir un índice utilizando un árbol B como estructura, es posible almacenar mayor cantidad de claves por nodo.
-* Se puede definir una clave autoincremental como clave primaria.
+* Se puede definir una clave autoincremental como clave primaria. Esta clave no es parte del modelo conceptual ni lógico.
 * Todos los identificadores unívocos que no se seleccionaron como clave primaria, serán claves candidatas.
 * Las soluciones que generan claves foráneas nulas se consideran "no recomendadas"
 * Las claves foráneas funcionan también como clave secundaria.
@@ -143,6 +143,7 @@ deseables. Estas propiedades consisten en evitar:
 * Por ejemplo, en una tabla `Persona = (DNI (pk), nombre)`:
     * A partir del valor del DNI, podemos saber el valor de nombre. Esta dependencia se expresa como:
         * DNI → nombre
+        * DNI es el **determinante** y nombre es el **consecuente**.
     * Y se pueden leer como:
         * `DNI` determina `nombre`
         * `nombre` depende funcionalmente de `DNI`
@@ -157,12 +158,33 @@ deseables. Estas propiedades consisten en evitar:
     * `Persona = ([DNI, carrera_que_estudia] (pk), facultad_en_la_que_estudia)`
     * **Condición 1**: a partir del conjunto de atributos que forman la pk, podemos determinar el valor de todos los otros.
     * **Condición 2:** a partir de únicamente el atributo `carrera_que_estudia`, que forma parte del conjunto de la condición 1, también podemos determinar el valor de `facultad_en_la_que_estudia`
-    * Ambas condiciones son verdaderas, por lo que existe una dependencia funcional parcial en la tabla que sería la siguiente: `carrera_que_estudia -> facultad_en_la_que_estudia `
+    * Ambas condiciones son verdaderas, por lo que existe una dependencia funcional parcial en la tabla que sería la siguiente: `carrera_que_estudia --> facultad_en_la_que_estudia `
 * Problemas que genera:
     * Imaginemos la siguiente persona: `([44.512.450, "Lic. en Sistemas"], "Facultad de Informática")`
     * **Anomalías de modificación:** si modificamos el atributo `facultad_en_la_que_estudia`, y le asignamos el valor "Facultad de Derecho", estamos generando un estado inconsistente en la BD. Es imposible que la persona estudie "Lic. en Sistemas" en la Facultad de Derecho.
     * **Anomalías de inserción:** si queremos insertar la carrera "Ciencia de Datos", pero todavía no existen alumnos que la estudien, no podemos porque no existe un valor asociado al DNI, que es parte de la clave primaria.
     * **Anomalías de borrado:** si queremos borrar a la persona del ejemplo, y él era la única persona que estudiaba "Lic. en Sistemas", estamos borrando también de la BD a la carrera, que no era lo deseado, ya que solo queríamos borrar al alumno.
+
+### Dependencias funcionales transitivas
+
+* Una dependencia funcional transitiva ocurre cuando, en una tabla, un atributo A determina B, y el atributo B determina C. Se dice que C depende transitivamente de A.
+* Ejemplo: `Persona = (DNI (pk), nombre, apellido, idCarrera, nombreCarrera)`
+* Es verdad que:
+    * `DNI → idCarrera`
+    * `idCarrera → nombreCarrera`
+    * Hay una dependa funcional transitiva `DNI → nombreCarrera`
+    * El problema es que `idCarrera`, que no forma parte de una clave candidata, determina otro atributo no clave `nombreCarrera`.
+
+### Dependencia funcional de Boyce-Codd
+
+* Una dependencia funcional de Boyce-Codd ocurre cuando, a partir de un atributo que no es una clave unívoca, se puede determinar un atributo que es una clave unívoca o parte de ella.
+
+### Dependencias multivaluadas
+
+* Son relevantes para 4NF
+* Una dependencia multivaluada sucede cuando, a partir de un atributo X, podemos determinar varios valores posibles para Y.
+* Por ejemplo, imaginemos una tabla `Persona = (DNI, idioma_que_habla)`. Se puede decir que el DNI multidetermina el idioma, ya que "idioma" puede tomar distintos valores para el mismo DNI.
+* Esto no genera problemas de por sí, pero puede hacerlo en casos descritos más adelante.
 
 ## Formas normales
 
@@ -177,4 +199,113 @@ deseables. Estas propiedades consisten en evitar:
 
 ### Tercera forma normal (3NF)
 
+* Un modelo está en tercera forma normal (3NF) si está en 2NF y, además, no existe en ninguna tabla del modelo una DF transitiva.
+
+### Forma normal de Boyce-Codd (BCNF)
+
+* Un modelo está en forma normal de Boyce-Codd (BCNF) si está en 3NF y, además, no existe en ninguna tabla del modelo una DF de Boyce-Codd.
+* Cuando un modelo está en BCNF, todos los determinantes de las dependencias funcionales son claves unívocas.
+
+### Cuarta forma normal (4NF)
+
+* Un modelo se encuentra en 4NF si está en BCNF y las dependencias multivaluadas que se puedan encontrar son triviales.
+* Que una dependencia multivaluada sea trivial significa que no se puede mantener la dependencia si se quita algún atributo del antecedente.
+* Ejemplo: en la parte de "Dependencias multivaluadas", se describe la situación no problemática de `Persona = ([DNI, idioma_que_habla] (pk))`.
+    * Imaginemos que se agrega otra dependencia multivaluada independiente a esa, por ejemplo:
+    * `Persona = ([DNI, idioma_que_habla, pais_que_visitó] (pk))`
+    * Si una persona habla inglés y español, y Argentina es el único país que visitó, la BD se vería así:
+|  DNI |  idioma_que_habla |  pais_que_visitó |
+|---|---|---|
+|  11 |  Español |  Argentina |
+|  11 |  Inglés |  Argentina |
+* Imaginemos que la persona ahora visita Perú. La BD se debería actualizar y se vería así:
+|  DNI |  idioma_que_habla |  pais_que_visitó |
+|---|---|---|
+|  11 |  Español |  Argentina |
+|  11 |  Español |  Perú |
+|  11 |  Inglés |  Argentina |
+|  11 |  Inglés |  Perú |
+
+* En el ejemplo se ilustra la redundancia de datos de esta BD que no está en 4NF. Agregar un nuevo país asociado a la persona implicó agregar una tupla por cada idioma que la persona habla. Si la persona hubiese hablado 5 idiomas, se tendrían que haber agregado 5 tuplas, con todas teniendo el valor `Perú` en la columna `pais_que_visitó`.
+
+### Quinta forma normal (5NF)
+
+* Posta no entendí nada
+
+# Consultas (TO-DO)
+
+# Transacciones
+
+## Definición
+
+* Una transacción es un conjunto de instrucciones que actúa como unidad lógica de trabajo. Esto es, una transacción se completa cuando se ejecutaron todas las instrucciones que la componen. En caso de no poder ejecutar todas las instrucciones, ninguna de ellas debe llevarse a cabo.
+
+## Propiedades ACID
+
+### Atomicidad
+
+* Garantiza que todas las instrucciones de una transacción se ejecutan sobre la BD, o ninguna de ellas se lleva a cabo.
+
+### Consistencia
+
+* La ejecución completa de una transacción lleva a la BD de un estado consistente a otro estado de consistencia. Para esto, la transacción debe estar escrita correctamente.
+
+### *Isolation* (aislamiento)
+
+* Cada transacción actúa como única en el sistema. Esto significa que la ejecución de una transacción, T1, no debe afectar la ejecución simultánea de otra transacción, T2.
+    * *Nota:* esta propiedad no tiene mucho sentido en entornos monousuario, ya que no se ejecutan transacciones concurrentemente.
+
+## Durabilidad
+ 
+* Una vez finalizada una transacción, los efectos producidos en la BD son permanentes.
+
+## Estados de una transacción
+
+![estadosDeUnaTransaccion.png](./Imágenes/estadosDeUnaTransaccion.png)
+
+1. **Activo**: este estado se tiene desde que comienza su ejecución y se mantiene hasta completar la última instrucción, o hasta que se produzca un fallo.
+2. **Parcialmente finalizado/cometido**: este estado se alcanza en el momento posterior a que la transacción ejecuta su última instrucción
+3. **Finalizado/cometido:** este estado se obtiene cuando la transacción finalizó su ejecución, y sus acciones fueron almacenadas correctamente en memoria secundaria.
+4. **Fallado:** a este estado se arriba cuando la transacción no puede continuar con su ejecución normal.
+5. **Abortado**: este estado garantiza que una transacción fallada no ha producido ningún cambio en la BD, manteniendo la integridad de la información allí contenida.
+
+## Ejemplo de flujo de una transacción
+
+* Imaginemos que se quiere realizar una transacción, restando 100 a A y luego sumando 100 a B.
+* La transacción comienza en el estado activo
+    * Si llega a sumarle 100 a B en RAM, pasa a parcialmente cometido.
+        * Si se llegaron a bajar a disco todos los cambios, pasa a Finalizado
+        * Si no se llegaron a bajar a disco todos los cambios, pasa a Fallado
+            * Se deshacen los cambios ya hechos, y pasa a Abortado
+    * Si no llega a sumarle 100 a B en RAM, pasa a Fallado,
+        * Se deshacen los cambios ya hechos, y pasa a Abortado.
+
+### ¿Qué hacer con las transacciones que produjeron fallos y se abortaron?
+
+#### Reiniciar la transacción
+
+* Esta acción se puede llevar a cabo cuando el error se produjo por el entorno y no por la transacción. En estos casos, para el usuario es posible volver a intentar realizar el pago. **Se genera una nueva transacción. La transacción anterior que falló ya terminó, su estado es abortada y por la propiedad de durabilidad no puede reiniciarse**.
+* Es importante que se termine de abortar la transacción anterior para generar la nueva, porque sino se estaría partiendo de un estado inconsistente en la BD.
+
+#### Cancelar definitivamente la transacción
+
+* Esta acción se lleva a cabo cuando se detecta un error interno en la lógica de la transacción. Este error solamente puede ser salvado si la transacción es redefinida.
+* Por ejemplo, esto sucedería si, de alguna manera, se ejecuta una transferencia que resta $100 a A, y le suma $200 a B. La transacción en sí tenía errores lógicos.
+
+## Bitácora
+
+* El método de bitácora consiste en registrar, en un archivo auxiliar y externo a la BD, todos los movimientos producidos por las transacciones **antes** de producir los cambios sobre la BD misma. De esta forma, en caso de producirse un error, se tiene constancia de todos los movimientos que se deberían haber realizado, permitiendo garantizar la consistencia.
+* La manera en la que se almacena una transacción en la bitácora es así:
+```
+<T0 start>
+<T0, dato1, valor viejo, valor nuevo>
+<T0, dato2, valor viejo, valor nuevo>
+<T0, daton, valor viejo, valor nuevo>
+<T0 commit>
+```
+* Si la operación falla, se agrega una entrada `<T0 abort>`. Como puede suceder que el fallo impida escribir `<T0 abort>` (por ejemplo si se cortó la luz), se considera que una transacción con `start` y sin `commit` o `abort`, debe abortarse.
+
+### Bitácora con modificación diferida
+
 * 
+
