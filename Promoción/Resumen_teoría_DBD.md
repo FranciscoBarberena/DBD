@@ -126,6 +126,118 @@ y no puede expresarse mediante otros conceptos.
 
 * Auto-explicativo. Equivale a no definir IR.
 
+# Lenguajes de consulta
+
+## Tipos
+
+### Procedurales
+
+* Se dice en la consulta qué hacer y cómo hacerlo.
+* **Ejemplo:** Álgebra Relacional (AR)
+
+### No procedurales
+
+* Se dice en la consulta simplemente qué se quiere obtener.
+* **Ejemplos:** Cálculo Relacional de Tuplas (CRT), Cálculo Relacional de Dominios (CRD)
+
+## SQL
+
+### DDL (Data Definition Language)
+
+* 3 operaciones básicas para modificar la definición de la BD:
+    * CREATE (DATABASE o TABLE): crea BD o tabla.
+    * DROP (TABLE): borra tabla.
+    * ALTER (TABLE): modifica las características de una tabla, por ejemplo, hacer que un campo ahora pueda ser *null* o cambiar el tipo de dato.
+
+### DML (Data Modification Language)
+
+### Consultas
+
+* Son las vistas en la práctica (usan SELECT, FROM, WHERE, GROUP BY, HAVING, funciones de agregación, etc).
+
+### Altas, bajas y modificaciones
+
+* `INSERT INTO tabla (at1,at2,at3) VALUES (valor1, valor2, valor3)`
+* `DELETE FROM tabla WHERE condición`
+* `UPDATE tabla SET atributo1 = valor1 WHERE condición`
+    * **Ejemplo:** `UPDATE carreras SET duracion_años = 5 WHERE nombre = "Contador"`
+
+### Vistas
+
+* Una vista de una BD es un resultado de una consulta SQL que puede involucrar una o varias tablas. Las vistas tienen la misma estructura que una tabla: tuplas y atributos y son el resultado de guardar en forma temporaria el resultado de una consulta SQL. La única diferencia es que sólo se almacena de ellas la definición de la consulta, no los datos. Cada vez que la vista es utilizada, la consulta almacenada es “recalculada” para obtener una imagen actual de la BD.
+
+# Optimización de consultas
+
+* Un optimizador de consultas es un proceso del DBMS, encargado de encontrar una consulta equivalente a la generada por el usuario, que sea óptima en términos de *performance* para obtener el resultado deseado.
+
+## Secuencia de pasos para optimizar
+
+* Una vez tomada la expresión generada por el usuario, el optimizador del DBMS realiza la siguiente secuencia de pasos:
+
+1. Un analizador sintáctico (parser) genera una expresión manipulable por el optimizador de consultas. El análisis sintáctico convierte al texto de entrada –en este caso, la consulta del usuario– en una estructura tipo árbol, que resulta más útil para su análisis.
+2. A partir de la expresión interna, el optimizador obtiene una consulta equivalente más eficiente.
+3. Por último, el proceso de optimización considera el estado actual de la BD y los índices definidos, para resolver la consulta que se tiene hasta el momento, con el menor acceso a disco posible.
+
+* Para poder realizar el paso 2, es necesario que el DBMS pueda comparar la eficiencia de distintas consultas. Esto lo hace midiendo el costo de cada una.
+* El optimizador dispone de estadísticas de la BD, que se mantienen parcialmente actualizadas. Tiene información relacionada a la cantidad de tuplas de las tablas y la distribución de valores para los atributos, que se usan para estimar el costo de las operaciones como se detalla en el siguiente apartado.
+
+## Cálculo de costo
+
+* Sean:
+    * `CT_tabla = cantidad de tuplas de la tabla`
+    * `CB_tabla = tamaño en bytes de cada tupla de la tabla`
+    * `CV (at, tabla) = cantidad de valores distintos que toma el atributo at en la tabla`
+
+### Selección
+
+* Estimación del costo en bytes que genera una selección `σ(atributo = valor) (tabla1)`:
+    * `[CT_tabla1 / CV (atributo, tabla1)] * CB_tabla1`
+    * La división asume una distribución uniforme. Es decir, que si la tabla tiene 100 tuplas, y el atributo toma 20 valores distintos, entonces cada valor aparece repetido 5 veces.
+
+### Proyección
+
+* Una proyección `πatributo (tabla1)` genera tantas tuplas como tuplas tiene la tabla, pero el tamaño en bytes se reduce al espacio que requiere el dominio del atributo proyectado.
+* El costo es `CB_atributo * CT_tabla1`
+
+### Producto cartesiano
+
+* Un producto cartesiano `tabla1 x tabla2` genera `CT_tabla1 * CT_tabla2` tuplas de tamaño `CB_tabla1 + CB_tabla2`.
+* El costo en bytes entonces sería `(CT_tabla1 * CT_tabla2) * (CB_tabla1 + CB_tabla2)`
+
+### Producto natural
+
+* Un producto natural `tabla1 |x| tabla2`.
+    * **No es conmutativo en cuanto a *performance***
+* Si ambas tablas no tienen atributos en común, el costo es igual al producto cartesiano.
+* Si tienen at1 en común, y at1 es clave primaria en tabla1 y clave foránea en tabla2:
+    * Es mejor poner primero la tabla que tiene como clave foránea al atributo en común (en este caso tabla2).
+    * Esto es porque, con la operación `tabla2 |x| tabla1`, se recorre tabla2 fila por fila, imaginemos que la primera tupla tiene at1 con valor `pepe`. Ahora se debe buscar la tupla de `tabla1` que también tiene el valor `pepe`. Como el atributo que estamos buscando es clave primaria en `tabla1`, la búsqueda será más eficiente que si la operación se hiciera al revés.
+* Si tienen at1 en común y at1 no es clave primaria en ninguna de las tablas
+    * Se pone última la tabla que tiene más apariciones de valores distintos para el atributo en común.
+    * Imaginemos que la tabla1 tiene 50 apariciones de valores distintos para at1, mientras que la tabla2 tiene 100.
+        * `tabla1 |x| tabla2`
+        * ¿Cuántas tuplas de tabla2 se relacionan con tabla1?
+        * Estimación: `CT_tabla2 / CV (at1, tabla2)`. Asume distribución uniforme
+        * En este ejemplo: `CV (at1, tabla2)` sería 100.
+        * Cantidad de tuplas: `CT_tabla1 * (CT_tabla2 / 100)`
+        * Si fuera al revés (`tabla2 |x| tabla1`), la cantidad de tuplas sería: `CT_tabla2 * (CT_tabla1 / 50)`
+        * El primer ejemplo divide al costo por 100, mientras que el segundo por 50. El primero tiene, entonces, un costo menor.
+
+## Optimización de operaciones
+
+### Selección
+
+* Como la operación de selección filtra tuplas, es conveniente hacerla lo antes posible, ya que las siguientes operaciones se realizarán sobre un conjunto menor de tuplas.
+* Si se hacen 2 selecciones, se hace primero la que más tuplas descarta por el mismo motivo.
+
+### Proyección
+
+* La proyección reduce el tamaño de las tuplas con las que se trabaja. La idea de optimizar la operación es trabajar con las tuplas con menor tamaño posible.
+
+### Producto natural
+
+* Expresiones del tipo `t1 |x| t2 |x| t3` se deben resolver en pasos. En este caso, primero se haría `t1 |x| t2` y luego el producto natural de la tabla resultante con t3. 
+
 # Normalización
 
 ## Definición
