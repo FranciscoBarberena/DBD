@@ -132,7 +132,7 @@ y no puede expresarse mediante otros conceptos.
 
 ### Procedurales
 
-* Se dice en la consulta qué hacer y cómo hacerlo.
+* Se dice en la consulta qué se quiere obtener, y cómo hacerlo.
 * **Ejemplo:** Álgebra Relacional (AR)
 
 ### No procedurales
@@ -145,9 +145,9 @@ y no puede expresarse mediante otros conceptos.
 ### DDL (Data Definition Language)
 
 * 3 operaciones básicas para modificar la definición de la BD:
-    * CREATE (DATABASE o TABLE): crea BD o tabla.
-    * DROP (TABLE): borra tabla.
-    * ALTER (TABLE): modifica las características de una tabla, por ejemplo, hacer que un campo ahora pueda ser *null* o cambiar el tipo de dato.
+    * `CREATE (DATABASE o TABLE)`: crea BD o tabla.
+    * `DROP (TABLE)`: borra tabla.
+    * `ALTER (TABLE)`: modifica las características de una tabla, por ejemplo, hacer que un campo ahora pueda ser *null* o cambiar el tipo de dato.
 
 ### DML (Data Modification Language)
 
@@ -459,8 +459,8 @@ deseables. Estas propiedades consisten en evitar:
 * Es una alternativa a la bitácora.
 * Se divide la BD en páginas que contienen los datos de la misma.
 * Existen 2 tablas con puntero a las páginas de la BD.
-* Tabla actual de páginas: cada entrada tiene un puntero a una página de la BD
-* Tabla sombra de páginas: inicialmente es una copia exacta de la otra tabla.
+* **Tabla actual de páginas:** cada entrada tiene un puntero a una página de la BD
+* **Tabla sombra de páginas:** inicialmente es una copia exacta de la otra tabla.
 
 ### Comportamiento
 
@@ -497,6 +497,7 @@ deseables. Estas propiedades consisten en evitar:
 ## Planificación en serie
 
 * Una planificación en serie de 2 transacciones t1 y t2, sería ejecutarlas una después de la otra. Es decir, primero se hace t1, y luego se hace t2.
+* En general, un entorno concurrente con N transacciones en ejecución puede generar N! planificaciones en serie diferentes.
 
 ## Planificación concurrente
 
@@ -545,6 +546,8 @@ libero(y)
     * **Ejemplo:** t9 intenta leer un registro que fue modificado por última vez por T10. Como 10>9, se niega el acceso, y se ejecuta una transacción idéntica a t9, pero con una nueva hora de entrada posterior.
 * Una transacción no puede escribir un registro que fue leído por otra transacción posterior a ella.
     * **Ejemplo:** t4 intenta escribir un registro que fue leído por última vez por t5. Como 5>4, se niega el acceso, y se ejecuta una transacción idéntica a t4, pero con una nueva hora de entrada posterior.
+* Una transacción no puede escribir un registro que fue escrito por última vez por otra transacción posterior a ella.
+    * **Ejemplo:** t4 intenta escribir un registro que fue escrito por última vez por t5. Como 5>4, se niega el acceso, y se ejecuta una transacción idéntica a t4, pero con una nueva hora de entrada posterior.
 * Este protocolo no produce *deadlock*
 
 ## Otras operaciones concurrentes
