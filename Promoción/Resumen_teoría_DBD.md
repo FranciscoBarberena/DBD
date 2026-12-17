@@ -342,7 +342,8 @@ deseables. Estas propiedades consisten en evitar:
 
 ### Quinta forma normal (5NF)
 
-* Posta no entendí nada
+* Un modelo está en 5NF si está en 4NF y no existen relaciones con dependencias de combinación.
+* Una dependencia de combinación es una propiedad de la descomposición que garantiza que no se generen tuplas espurias al volver a combinar las relaciones mediante una operación del álgebra relacional.
 
 # Consultas (TO-DO)
 
